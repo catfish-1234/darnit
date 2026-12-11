@@ -234,6 +234,45 @@ class TestGovernanceContentDetection:
     def test_no_governance_fails(self, tmp_path: Path) -> None:
         assert _status("CSL-05.01", tmp_path) == "FAIL"
 
+    @pytest.mark.parametrize(
+        "rel",
+        [
+            "governance/05-governance.md",
+            "license/05-governance.md",
+            "05-governance.md",
+            "GOVERNANCE.md",
+            "governance/GOVERNANCE.md",
+            "docs/GOVERNANCE.md",
+            ".github/GOVERNANCE.md",
+        ],
+    )
+    def test_every_listed_location_reaches_the_content_check(self, tmp_path: Path, rel: str) -> None:
+        # #990: the existence gate used to omit three of the paths the regex and
+        # file_exists passes read, so a governance file there FAILed as missing.
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(FULL_CSL_GOVERNANCE)
+        assert _status("CSL-05.01", tmp_path) == "WARN"
+
+
+def test_llm_gate_lists_every_path_the_existence_pass_reads() -> None:
+    """A control's csl_llm_if_present gate concludes FAIL when none of its files exist,
+    so it must list every path the control's file_exists pass accepts (#990)."""
+    from darnit.config import load_framework_config
+
+    cfg = load_framework_config(get_framework_path())
+    checked = 0
+    for cid, control in cfg.controls.items():
+        gate = [p for p in control.passes if p.handler == "csl_llm_if_present"]
+        exists = [p for p in control.passes if p.handler == "file_exists"]
+        if not gate or not exists:
+            continue
+        gate_files = set(gate[0].model_dump().get("files_to_include") or [])
+        exists_files = set(exists[0].model_dump().get("files") or [])
+        assert exists_files <= gate_files, f"{cid}: gate misses {sorted(exists_files - gate_files)}"
+        checked += 1
+    assert checked >= 3
+
 
 class TestReadmeLinksDetection:
     """CSL-06.01 reads every README form it lists (#702)."""

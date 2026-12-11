@@ -518,9 +518,12 @@ only governance is generic project governance with no Community Specification
 tie, or if no governance file exists."""
 files_to_include = [
     "governance/05-governance.md",
+    "license/05-governance.md",
+    "05-governance.md",
     "GOVERNANCE.md",
     "governance/GOVERNANCE.md",
     "docs/GOVERNANCE.md",
+    ".github/GOVERNANCE.md",
 ]
 confidence_threshold = 0.7
 
