@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Context variables in `exec` commands and `gh_api` endpoints are substituted
+  once, so substituted values are not scanned again. `$NAME` and `${NAME}` are
+  both supported and `$$` produces a literal `$`. A variable name runs through
+  letters, digits and underscores, so a longer unknown name such as `$REPOSITORY`
+  is left unchanged instead of being partly replaced by `$REPO` (#1293).
+
 ## [0.2.0] - 2026-12-23
 
 ### Security
