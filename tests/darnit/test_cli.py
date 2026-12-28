@@ -1211,10 +1211,11 @@ def test_format_results_text_show_all_does_not_duplicate_sections():
 
 
 @pytest.mark.unit
-def test_audit_text_output_survives_a_stdout_that_cannot_encode_the_icons(tmp_path, monkeypatch):
+@pytest.mark.parametrize("output", ["text", "markdown"])
+def test_audit_output_survives_a_stdout_that_cannot_encode_the_icons(tmp_path, monkeypatch, output):
     """A piped or redirected stdout on Windows can fall back to cp1252, which
-    can't encode the status icons format_result_text uses. cmd_audit must
-    replace what the stream can't encode instead of crashing."""
+    can't encode the status icons of the text and markdown reports. cmd_audit
+    must replace what the stream can't encode instead of crashing."""
     import io
 
     def fake_audit(**kwargs):
@@ -1225,7 +1226,7 @@ def test_audit_text_output_survives_a_stdout_that_cannot_encode_the_icons(tmp_pa
     cp1252_stdout = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
     monkeypatch.setattr(sys, "stdout", cp1252_stdout)
 
-    code = main(["audit", "-f", "openssf-baseline", "--no-fail", str(tmp_path)])
+    code = main(["audit", "-f", "openssf-baseline", "--no-fail", "-o", output, str(tmp_path)])
 
     assert code == 0
     cp1252_stdout.flush()
