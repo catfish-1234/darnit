@@ -54,6 +54,11 @@ MCP_ENV_SAFE_PREFIXES: tuple[str, ...] = ("LC_", "XDG_")
 # The CLIs' backstop, in the capitals os.environ uses on Windows.
 MCP_ENV_SAFE_KEYS_WINDOWS: tuple[str, ...] = ("SYSTEMROOT", "SYSTEMDRIVE", "NODEFAULTCURRENTDIRECTORYINEXEPATH")
 MCP_PROGRESS_VERB: str = "dispatching_mcp"
+# How long a server may take to answer `initialize`, and how much longer the
+# caller waits for a server that did not to be shut down (the MCP client gives
+# it a few seconds to exit, then kills it).
+MCP_HANDSHAKE_TIMEOUT_S: float = 30.0
+MCP_HANDSHAKE_CLEANUP_S: float = 10.0
 
 
 # =============================================================================
@@ -423,7 +428,10 @@ class McpPool:
         async def _run_session_owner() -> None:
             shutdown = asyncio.Event()
             try:
-                session, _stack = await _open_session_async(exec_command, env)
+                # Time out in this task, not in the caller, so the server is
+                # stopped here before the failure is reported.
+                async with asyncio.timeout(MCP_HANDSHAKE_TIMEOUT_S):
+                    session, _stack = await _open_session_async(exec_command, env)
             except Exception as err:  # noqa: BLE001 -- surface to caller
                 ready_future.set_exception(err)
                 return
@@ -441,11 +449,11 @@ class McpPool:
         )
 
         try:
-            session, shutdown = ready_future.result(timeout=30)
+            session, shutdown = ready_future.result(timeout=MCP_HANDSHAKE_TIMEOUT_S + MCP_HANDSHAKE_CLEANUP_S)
         except concurrent.futures.TimeoutError as err:
             owner_task_future.cancel()
             raise McpServerHandshakeFailed(
-                f"MCP handshake for {server_name} exceeded 30s"
+                f"MCP handshake for {server_name} exceeded {MCP_HANDSHAKE_TIMEOUT_S:g}s"
             ) from err
         except Exception as err:  # noqa: BLE001 -- handshake surprises
             owner_task_future.cancel()
@@ -540,7 +548,9 @@ async def _open_session_async(
     """Enter stdio_client + ClientSession contexts; return (session, stack).
 
     The returned :class:`contextlib.AsyncExitStack` owns both context
-    managers and MUST be closed on the same event loop that opened it.
+    managers and MUST be closed on the same event loop that opened it. If the
+    handshake fails or is cancelled, both are closed here, which stops the
+    server process.
     """
     from contextlib import AsyncExitStack
 
@@ -558,10 +568,16 @@ async def _open_session_async(
     errlog = _resolve_child_stderr()
 
     stack = AsyncExitStack()
-    streams = await stack.enter_async_context(stdio_client(params, errlog=errlog))
-    read, write = streams
-    session = await stack.enter_async_context(ClientSession(read, write))
-    await session.initialize()
+    try:
+        streams = await stack.enter_async_context(stdio_client(params, errlog=errlog))
+        read, write = streams
+        session = await stack.enter_async_context(ClientSession(read, write))
+        await session.initialize()
+    except BaseException:
+        # Not `async with`: its task groups would wrap the error in an
+        # ExceptionGroup and hide the reason from the operator.
+        await stack.aclose()
+        raise
     return session, stack
 
 
