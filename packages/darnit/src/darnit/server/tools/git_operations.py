@@ -603,6 +603,21 @@ The PR is ready for review. After approval and merge, re-run the audit to verify
         return f"Error: {str(e)}"
 
 
+def _commits_without_upstream(repo: str, branch: str) -> list[str]:
+    """Commits on ``branch`` beyond its base that no remote-tracking branch holds.
+
+    For a branch with no upstream, which is what ``create_remediation_branch``
+    makes: the upstream is set when ``create_remediation_pr`` pushes it.
+    """
+    if branch in PROTECTED_BRANCHES or branch == "HEAD":  # "HEAD": no branch is checked out
+        return []
+    base = resolve_base(repo, branch, current_first=False)
+    if base is None:
+        return []
+    result = run_git(repo, "log", "--oneline", "HEAD", "--not", base, "--remotes", "--")
+    return result.stdout.splitlines() if result.returncode == 0 else []
+
+
 def get_remediation_status_impl(local_path: str = ".") -> str:
     """Get the current git status for remediation work.
 
@@ -646,7 +661,10 @@ def get_remediation_status_impl(local_path: str = ".") -> str:
             capture_output=True,
             text=True
         )
-        unpushed = result.stdout.strip().split('\n') if result.returncode == 0 and result.stdout.strip() else []
+        if result.returncode == 0:
+            unpushed = result.stdout.splitlines()
+        else:
+            unpushed = _commits_without_upstream(resolved_path, current_branch)
         unpushed = [c for c in unpushed if c.strip()]
 
         # Check for existing PR (optional: gh may not be installed)

@@ -116,6 +116,54 @@ def test_unpushed_commits_reported(repo: Path, monkeypatch: pytest.MonkeyPatch) 
     assert "**Next step:** Create a pull request:" in output
 
 
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=str(repo), check=True, capture_output=True)
+
+
+def _commit(repo: Path, name: str) -> None:
+    (repo / name).write_text(f"{name}\n", encoding="utf-8")
+    _git(repo, "add", name)
+    _git(repo, "commit", "-m", f"Add {name}")
+
+
+@pytest.mark.unit
+def test_commit_on_a_branch_without_upstream_is_unpushed(repo: Path) -> None:
+    """create_remediation_branch sets no upstream, so this is the state after commit_remediation_changes."""
+    _git(repo, "checkout", "-b", "fix/compliance")
+    _commit(repo, "SECURITY.md")
+
+    output = get_remediation_status_impl(str(repo))
+
+    assert "**Unpushed commits:** 1" in output
+    assert "create_remediation_pr" in output
+    assert "create_remediation_branch" not in output
+
+
+@pytest.mark.unit
+def test_pushed_branch_without_upstream_has_no_unpushed_commits(repo: Path, tmp_path: Path) -> None:
+    _git(repo, "init", "--bare", "-b", "main", str(tmp_path / "remote.git"))
+    _git(repo, "remote", "add", "origin", str(tmp_path / "remote.git"))
+    _git(repo, "push", "origin", "main")
+    _git(repo, "checkout", "-b", "fix/compliance")
+    _commit(repo, "SECURITY.md")
+    _git(repo, "push", "origin", "fix/compliance")
+
+    assert "**Unpushed commits:**" not in get_remediation_status_impl(str(repo))
+
+    _commit(repo, "SUPPORT.md")
+    assert "**Unpushed commits:** 1" in get_remediation_status_impl(str(repo))
+
+
+@pytest.mark.unit
+def test_default_branch_without_upstream_is_not_sent_to_a_pull_request(repo: Path) -> None:
+    _commit(repo, "SECURITY.md")
+
+    output = get_remediation_status_impl(str(repo))
+
+    assert "**Unpushed commits:**" not in output
+    assert "create_remediation_pr" not in output
+
+
 @pytest.mark.unit
 def test_open_pr_reported(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     subprocess.run(["git", "checkout", "-b", "fix/compliance"], cwd=str(repo), check=True, capture_output=True)
