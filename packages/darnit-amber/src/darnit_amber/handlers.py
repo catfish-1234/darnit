@@ -68,6 +68,29 @@ def _pyproject_declares_dependencies(root: Path, path: Path) -> bool:
     )
 
 
+def _go_mod_requires_modules(root: Path, path: Path) -> bool:
+    """Whether go.mod requires another module. When it does not, Go writes no go.sum."""
+    try:
+        text = read_repository_text(root, path)
+    except (OSError, UnicodeDecodeError):
+        return True
+
+    in_require_block = False
+    for line in text.splitlines():
+        line = line.split("//", 1)[0].strip()
+        if in_require_block:
+            if line == ")":
+                in_require_block = False
+            elif line:
+                return True
+        elif match := re.fullmatch(r"require\b\s*(.*)", line):
+            if match[1] == "(":
+                in_require_block = True
+            elif match[1].replace(" ", "") != "()":
+                return True
+    return False
+
+
 def _inspect_requirements(root: Path, path: Path) -> tuple[Any, str | None]:
     """Read and classify a requirements.txt.
 
@@ -133,9 +156,10 @@ def repro_deps_pinned_handler(
     keep the signal from the later steps), and one with open ranges fails
     naming an offender. One that cannot be read decides nothing (feature 044).
 
-    Every other loose manifest is still judged by presence alone; extending
-    content inspection to them needs ecosystem-specific handling and is out of
-    scope here.
+    A pyproject.toml or go.mod that declares no dependencies is skipped. Every
+    other loose manifest is still judged by presence alone; extending content
+    inspection to them needs ecosystem-specific handling and is out of scope
+    here.
     """
     path = Path(ctx.local_path)
 
@@ -195,6 +219,8 @@ def repro_deps_pinned_handler(
         if not candidate.exists():
             continue
         if filename == "pyproject.toml" and not _pyproject_declares_dependencies(path, candidate):
+            continue
+        if filename == "go.mod" and not _go_mod_requires_modules(path, candidate):
             continue
         found_loose.append(f"{filename} ({label})")
     evidence: dict[str, Any] = {

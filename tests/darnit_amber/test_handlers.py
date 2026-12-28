@@ -571,6 +571,37 @@ class TestRepoDepsPin:
         result = repro_deps_pinned_handler({}, make_ctx(tmp_path))
         assert result.status == HandlerResultStatus.INCONCLUSIVE
 
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "module example.com/app\n\ngo 1.24\n",
+            "module example.com/app\n\ngo 1.24\n\n// require example.com/lib v1.0.0\n",
+            "module example.com/app\n\nrequire (\n\t// none yet\n)\n",
+        ],
+        ids=["no-require", "commented-require", "empty-require-block"],
+    )
+    def test_inconclusive_with_go_mod_without_requirements(self, tmp_path: Path, content: str) -> None:
+        """Go writes no go.sum for a module that requires no other module."""
+        (tmp_path / "go.mod").write_text(content)
+        result = repro_deps_pinned_handler({}, make_ctx(tmp_path))
+        assert result.status == HandlerResultStatus.INCONCLUSIVE
+        assert result.evidence["loose_manifests_found"] == []
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "module example.com/app\n\nrequire example.com/lib v1.0.0\n",
+            "module example.com/app\n\nrequire (\n\texample.com/lib v1.0.0 // indirect\n)\n",
+            "module example.com/app\n\nrequire()\nrequire example.com/lib v1.0.0\n",
+        ],
+        ids=["single-line", "block", "after-empty-block"],
+    )
+    def test_fail_with_go_mod_requirements_and_no_go_sum(self, tmp_path: Path, content: str) -> None:
+        (tmp_path / "go.mod").write_text(content)
+        result = repro_deps_pinned_handler({}, make_ctx(tmp_path))
+        assert result.status == HandlerResultStatus.FAIL
+        assert result.evidence["loose_manifests_found"] == ["go.mod (Go module)"]
+
     def test_fail_with_only_environment_yml(self, tmp_path: Path) -> None:
         (tmp_path / "environment.yml").write_text("name: env\ndependencies:\n  - requests\n")
         result = repro_deps_pinned_handler({}, make_ctx(tmp_path))
@@ -913,7 +944,7 @@ class TestRepoDepsPin:
             ("setup.py", "from setuptools import setup"),
             ("package.json", "{}"),
             ("Cargo.toml", "[package]"),
-            ("go.mod", "module x"),
+            ("go.mod", "module x\n\nrequire example.com/y v1.0.0\n"),
         ],
     )
     def test_other_loose_manifests_are_still_judged_by_presence(

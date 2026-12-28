@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - RE-01.02 (`darnit-amber`) recognizes a Dockerfile's first instruction or leading `# escape=` directive when the file starts with a UTF-8 BOM (fixes #1354).
 - Org repository enumeration (`list_org_repos`, `enumerate_org_repos`) now requests up to 1000 repositories instead of 500, and reports truncation when the fetch limit is reached: `truncated`, `limit`, `fetched_count`, and `warning` in the `list_org_repos` response, plus a logged warning (fixes #1339).
 - RE-01.01 (`darnit-amber`) classifies hash-pinned non-VCS direct-URL requirements (`pkg @ https://... --hash=...` and bare `https://... --hash=...`) as `HASH_PINNED`, while leaving VCS URLs governed strictly by full object-id pinning (fixes #1244).
+- RE-01.01 (`darnit-amber`) no longer fails a Go module that requires no other module. Go writes no `go.sum` for such a module, so there was no way to fix the failure; the result is now the same as for a `pyproject.toml` without dependencies.
 - RE-01.01 (`darnit-amber`) counts a lock file only if git tracks it, so a gitignored or untracked `uv.lock` (or any other lock file) no longer hides an unpinned `requirements.txt`; the result says the lock file exists but is not committed, and a project whose only dependency file is an uncommitted lock file fails instead of reporting no dependency files (#1361).
 
 - Context variables in `exec` commands and `gh_api` endpoints are substituted
