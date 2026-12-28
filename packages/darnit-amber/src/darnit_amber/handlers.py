@@ -147,6 +147,7 @@ def repro_deps_pinned_handler(
         "pdm.lock": "PDM (Python)",
         "conda-lock.yml": "conda-lock",
         "package-lock.json": "npm (Node)",
+        "npm-shrinkwrap.json": "npm (Node)",
         "yarn.lock": "Yarn (Node)",
         "pnpm-lock.yaml": "pnpm (Node)",
         "bun.lock": "Bun (Node)",

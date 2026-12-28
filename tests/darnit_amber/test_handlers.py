@@ -525,6 +525,13 @@ class TestRepoDepsPin:
         result = repro_deps_pinned_handler({}, make_ctx(tmp_path))
         assert result.status == HandlerResultStatus.PASS
 
+    def test_pass_with_npm_shrinkwrap_json(self, tmp_path: Path) -> None:
+        (tmp_path / "package.json").write_text('{"name": "pkg", "dependencies": {"left-pad": "^1.3.0"}}')
+        (tmp_path / "npm-shrinkwrap.json").write_text("{}")
+        result = repro_deps_pinned_handler({}, make_ctx(tmp_path))
+        assert result.status == HandlerResultStatus.PASS
+        assert result.message == "Lock file(s) found: npm-shrinkwrap.json (npm (Node))"
+
     def test_fail_with_only_loose_manifest(self, tmp_path: Path) -> None:
         (tmp_path / "requirements.txt").write_text("requests>=2.0")
         result = repro_deps_pinned_handler({}, make_ctx(tmp_path))
