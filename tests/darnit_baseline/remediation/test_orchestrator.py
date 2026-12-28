@@ -506,6 +506,52 @@ def test_scheduled_file_create_paths_are_conservative():
                     ],
                 ),
             ),
+            "OSPS-SAME-PATH": ControlConfig(
+                name="SamePath",
+                description="Whichever handler matches, it creates the same file",
+                level=1,
+                passes=[],
+                remediation=RemediationConfig(
+                    strategy="first_match",
+                    handlers=[
+                        HandlerInvocation(handler="file_create", path="SAME.md", when={"detected_ecosystem": "python"}),
+                        HandlerInvocation(handler="file_create", path="SAME.md"),
+                        HandlerInvocation(handler="manual"),
+                    ],
+                ),
+            ),
+            "OSPS-NO-FALLBACK": ControlConfig(
+                name="NoFallback",
+                description="No handler is sure to match",
+                level=1,
+                passes=[],
+                remediation=RemediationConfig(
+                    strategy="first_match",
+                    handlers=[
+                        HandlerInvocation(
+                            handler="file_create", path="NO-FALLBACK.md", when={"detected_ecosystem": "python"}
+                        ),
+                        HandlerInvocation(
+                            handler="file_create", path="NO-FALLBACK.md", when={"detected_ecosystem": "node"}
+                        ),
+                    ],
+                ),
+            ),
+            "OSPS-TWO-PATHS": ControlConfig(
+                name="TwoPaths",
+                description="The file depends on which handler matches",
+                level=1,
+                passes=[],
+                remediation=RemediationConfig(
+                    strategy="first_match",
+                    handlers=[
+                        HandlerInvocation(
+                            handler="file_create", path="PYTHON.md", when={"detected_ecosystem": "python"}
+                        ),
+                        HandlerInvocation(handler="file_create", path="OTHER.md"),
+                    ],
+                ),
+            ),
             "OSPS-ALL": ControlConfig(
                 name="All",
                 description="strategy all runs every unconditional file_create",
@@ -540,6 +586,9 @@ def test_scheduled_file_create_paths_are_conservative():
         "OSPS-GV-01.02",
         "OSPS-VM-05.02",
         "OSPS-QA-00",
+        "OSPS-SAME-PATH",
+        "OSPS-NO-FALLBACK",
+        "OSPS-TWO-PATHS",
         "OSPS-ALL",
         "OSPS-HONOR",
     ]
@@ -547,7 +596,7 @@ def test_scheduled_file_create_paths_are_conservative():
     paths = _scheduled_file_create_paths(framework, control_ids, skipped={"OSPS-HONOR"})
 
     assert "GOVERNANCE.md" in paths
-    assert paths == {"GOVERNANCE.md", "FILE-A.md", "FILE-B.md"}
+    assert paths == {"GOVERNANCE.md", "SAME.md", "FILE-A.md", "FILE-B.md"}
     assert ".github/workflows/sca.yml" not in paths
     assert "NOT-CREATED.md" not in paths
     assert "MAINTAINERS.md" not in paths
@@ -556,6 +605,25 @@ def test_scheduled_file_create_paths_are_conservative():
 
     honored_alone = _scheduled_file_create_paths(framework, ["OSPS-HONOR"])
     assert honored_alone == {"HONORED.md"}
+
+
+@pytest.mark.parametrize(
+    "control_id, expected",
+    [
+        ("OSPS-QA-06.01", {".github/workflows/ci.yml"}),
+        ("OSPS-QA-06.02", {"docs/TESTING.md"}),
+        ("OSPS-VM-05.03", {".github/dependabot.yml"}),
+        ("OSPS-LE-02.01", set()),  # LICENSE only when a license type is confirmed
+    ],
+)
+def test_shipped_first_match_files_are_scheduled_when_every_handler_creates_them(control_id, expected):
+    """These controls have one template per ecosystem and a fallback, all for the same file."""
+    from darnit_baseline.remediation.orchestrator import _get_framework_config, _scheduled_file_create_paths
+
+    framework = _get_framework_config()
+
+    assert _scheduled_file_create_paths(framework, [control_id]) == expected
+    assert _scheduled_file_create_paths(framework, [control_id], uncertain=lambda i: bool(i.when)) == set()
 
 
 @patch("darnit_baseline.remediation.orchestrator._get_framework_config")

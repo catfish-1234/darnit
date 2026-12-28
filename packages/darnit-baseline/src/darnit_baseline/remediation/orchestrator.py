@@ -1239,11 +1239,12 @@ def _scheduled_file_create_paths(
     path is collected. A handler with ``when`` is not a guaranteed write,
     and neither is one ``uncertain`` flags (for example a template that
     reads an unconfirmed context key, #1222).
-    On ``first_match``, only an unconditional ``file_create`` that is the
-    first handler is scheduled: a later create does not run when an earlier
-    handler matches, and a conditional first handler makes every later
-    create uncertain. On ``all``, every unconditional ``file_create`` runs,
-    so those paths are scheduled and conditional ones are not.
+    On ``first_match``, one handler runs: the first whose ``when`` holds, at
+    the latest the first without a ``when``. Its file is scheduled only when
+    every handler up to that one creates the same path, as the per-ecosystem
+    ``.github/dependabot.yml`` handlers do. On ``all``, every unconditional
+    ``file_create`` runs, so those paths are scheduled and conditional ones
+    are not.
     """
 
     def certain(invocation: Any) -> bool:
@@ -1263,11 +1264,16 @@ def _scheduled_file_create_paths(
         if not handlers:
             continue
         if getattr(remediation, "strategy", "all") == "first_match":
-            first = handlers[0]
-            if certain(first) and getattr(first, "handler", None) == "file_create":
-                path = _handler_create_path(first)
-                if path:
-                    paths.add(path)
+            targets: set[str | None] = set()
+            for invocation in handlers:
+                creates = getattr(invocation, "handler", None) == "file_create" and not (
+                    uncertain and uncertain(invocation)
+                )
+                targets.add(_handler_create_path(invocation) if creates else None)
+                if not getattr(invocation, "when", None):
+                    if len(targets) == 1:
+                        paths.update(path for path in targets if path)
+                    break
             continue
         for invocation in handlers:
             if not certain(invocation):

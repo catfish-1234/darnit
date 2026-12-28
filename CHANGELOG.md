@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   multi-control preview runs plan against a scratch tree so earlier planned
   changes are reflected in subsequent controls without touching the repository
   (fixes #699).
+- `docs/DEPENDENCIES.md` written by remediation links the `.github/dependabot.yml` that the same run creates, instead of saying that no Dependabot or Renovate configuration was found. A file counts as certain to be created when every per-ecosystem handler of a control creates the same path.
 - `darnit audit` now accepts `markdown` and `sarif` via `-o/--output` labeled as `deterministic-test` with no compliance claim, and `builtin_audit` supports `sarif` (fixes #341).
 - A `$` before a digit in context variable substitution is literal, so amounts like `$5` and `$9.99` stay as written instead of being deleted as unset digit-led variables; a variable name cannot start with a digit (fixes #1346).
 - `json_path()` in an `expr` is an evaluation error when JMESPath rejects the expression (a syntax error, a leading `$.`, an unknown function, or a wrong argument type), so the step is ERROR. Before, it returned `null`, so a mistyped `json_path(output.json, "findings[0") == null` passed whatever the output held. A missing value is still `null` (fixes #1357).
