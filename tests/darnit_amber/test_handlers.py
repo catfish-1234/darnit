@@ -158,6 +158,35 @@ class TestScanLine:
         _, kind = _scan_line(f"run: {command}")
         assert kind == "safe"
 
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "pip install --find-links=wheels --no-index -r requirements.txt",
+            "pip install -r requirements.txt --no-index --find-links wheels",
+            "yarn install --non-interactive --frozen-lockfile",
+            "yarn install --inline-builds --immutable",
+            "pnpm install --ignore-scripts --frozen-lockfile",
+            "pnpm install --prod --frozen-lockfile=true",
+            "sh 'pnpm install --ignore-scripts --frozen-lockfile'",
+        ],
+    )
+    def test_lockfile_or_offline_flag_is_safe_after_other_flags(self, command: str) -> None:
+        assert _scan_line(f"run: {command}") == (None, "safe")
+
+    @pytest.mark.parametrize(
+        ("command", "pattern"),
+        [
+            ("pnpm install --prod --no-frozen-lockfile", "npm install"),
+            ("pnpm install --prod --frozen-lockfile=false", "npm install"),
+            ("pnpm install --prod --frozen-lockfile false", "npm install"),
+            ("yarn install --silent --immutable-cache", "yarn install"),
+            ("pip install torch --no-index -f https://example.com/wheels", "pip install"),
+            ("yarn install --silent && echo --frozen-lockfile", "yarn install"),
+        ],
+    )
+    def test_flag_that_does_not_make_the_install_safe_is_a_violation(self, command: str, pattern: str) -> None:
+        assert _scan_line(f"run: {command}") == (pattern, "violation")
+
     def test_plain_yarn_install_is_still_violation(self) -> None:
         pattern, kind = _scan_line("run: yarn install")
         assert kind == "violation"

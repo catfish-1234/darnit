@@ -656,6 +656,16 @@ _SAFE_PATTERNS: tuple[str, ...] = (
     "pnpm install --frozen-lockfile",
 )
 
+# The same flags are safe wherever they stand after "install". A flag that is
+# switched off (`--no-frozen-lockfile`, `--frozen-lockfile=false`) does not count,
+# and neither does `pip --no-index` with a URL, which `--find-links` would fetch.
+_SAFE_FLAG_END = r"(?:=true)?(?![\w=-]|\s+false\b)"
+_SAFE_INSTALLS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bpip install\b(?!.*://).*\s--no-index" + _SAFE_FLAG_END),
+    re.compile(r"\byarn install\b.*\s--(?:frozen-lockfile|immutable)" + _SAFE_FLAG_END),
+    re.compile(r"\bpnpm install\b.*\s--frozen-lockfile" + _SAFE_FLAG_END),
+)
+
 # Compiler flags that make output depend on the build host (feature 038, #432).
 # `-O3` is deliberately absent: at a fixed toolchain it is deterministic, and the
 # non-determinism #432 describes comes from the unpinned toolchain rather than
@@ -734,7 +744,7 @@ def _scan_command(clean: str, *, is_dockerfile: bool) -> tuple[str | None, _Scan
     if not clean.strip():
         return None, "safe"
 
-    if any(s in clean for s in _SAFE_PATTERNS):
+    if any(s in clean for s in _SAFE_PATTERNS) or any(p.search(clean) for p in _SAFE_INSTALLS):
         return None, "safe"
 
     if is_dockerfile:
