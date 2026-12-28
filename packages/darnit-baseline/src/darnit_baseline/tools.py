@@ -421,21 +421,23 @@ def list_available_checks(profile: str | None = None) -> str:
 
     # Resolve profile filter if specified
     profile_ids: set[str] | None = None
-    if profile and config.audit_profiles:
+    if profile:
         from darnit.config.control_loader import load_controls_from_framework
         from darnit.config.profile_resolver import (
+            ProfileAmbiguousError,
+            ProfileNotFoundError,
             resolve_profile,
             resolve_profile_control_ids,
         )
 
         try:
             _, profile_config = resolve_profile(
-                profile, {"openssf-baseline": config.audit_profiles}
+                profile, {"openssf-baseline": config.audit_profiles or {}}
             )
-            controls = load_controls_from_framework(config)
-            profile_ids = set(resolve_profile_control_ids(profile_config, controls))
-        except Exception:
-            profile_ids = None
+        except (ProfileNotFoundError, ProfileAmbiguousError) as e:
+            return f"❌ {e}"
+        controls = load_controls_from_framework(config)
+        profile_ids = set(resolve_profile_control_ids(profile_config, controls))
 
     checks: dict[str, list] = {"level1": [], "level2": [], "level3": []}
 

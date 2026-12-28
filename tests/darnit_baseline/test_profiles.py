@@ -1,5 +1,6 @@
 """Tests for baseline implementation audit profiles."""
 
+import json
 
 from darnit.config.framework_schema import AuditProfileConfig
 
@@ -65,3 +66,20 @@ class TestBaselineProfiles:
         expected = {control.control_id for control in controls if control.tags.get("domain") == "AC"}
         assert expected
         assert set(result) == expected
+
+    def test_list_available_checks_filters_by_profile(self):
+        from darnit_baseline.tools import list_available_checks
+
+        checks = json.loads(list_available_checks(profile="level1_quick"))
+
+        assert checks["level1"]
+        assert checks["level2"] == checks["level3"] == []
+
+    def test_list_available_checks_rejects_an_unknown_profile(self):
+        """A mistyped profile is an error, as in audit_openssf_baseline, not the full list."""
+        from darnit_baseline.tools import list_available_checks
+
+        result = list_available_checks(profile="level1_quik")
+
+        assert result.startswith("❌ Profile 'level1_quik' not found. Available profiles: openssf-baseline: ")
+        assert "level1_quick" in result
